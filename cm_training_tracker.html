@@ -1,0 +1,1406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CM Training Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;900&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+
+<!-- Firebase v9 compat (no bundler needed) -->
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+
+<style>
+
+:root {
+  --bg: #0a0a0c;
+  --surface: #111115;
+  --surface2: #18181e;
+  --border: rgba(255,255,255,0.07);
+  --text: #e8e8ec;
+  --muted: #6b6b7a;
+  --green: #22c55e;
+  --green-glow: rgba(34,197,94,0.15);
+  --green-dim: rgba(34,197,94,0.08);
+  --accent: #3b82f6;
+  --red: #ef4444;
+  --orange: #f97316;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--bg); color: var(--text); font-family: 'Barlow', sans-serif; min-height: 100vh; padding: 0 0 80px; }
+
+header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 20px 24px 16px;
+  position: sticky; top: 0; z-index: 100;
+}
+.header-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.logo { font-family: 'Barlow Condensed', sans-serif; font-weight: 900; font-size: 22px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text); }
+.logo span { color: var(--green); }
+.header-right { display: flex; align-items: center; gap: 14px; }
+.date-display { font-family: 'Barlow Condensed', sans-serif; font-size: 13px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+
+/* Streak badge */
+.streak-badge {
+  display: flex; align-items: center; gap: 5px;
+  font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 13px;
+  letter-spacing: 0.08em; text-transform: uppercase;
+  padding: 4px 10px; border-radius: 4px;
+  background: rgba(249,115,22,0.12); border: 1px solid rgba(249,115,22,0.25); color: #fb923c;
+  transition: all 0.3s;
+}
+.streak-badge.zero { background: rgba(107,107,122,0.1); border-color: rgba(107,107,122,0.2); color: var(--muted); }
+.streak-badge.hot { background: rgba(239,68,68,0.12); border-color: rgba(239,68,68,0.3); color: #f87171; }
+.streak-fire { font-size: 14px; }
+
+.progress-strip { margin-top: 14px; display: flex; align-items: center; gap: 12px; }
+.progress-bar-track { flex: 1; height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
+.progress-bar-fill { height: 100%; background: var(--green); border-radius: 2px; transition: width 0.4s ease; box-shadow: 0 0 8px var(--green); }
+.progress-label { font-family: 'Barlow Condensed', sans-serif; font-size: 13px; font-weight: 700; letter-spacing: 0.08em; color: var(--green); min-width: 80px; text-align: right; }
+
+.main-goal { margin: 16px 16px 0; padding: 14px 20px; background: linear-gradient(135deg, rgba(34,197,94,0.08) 0%, rgba(59,130,246,0.06) 100%); border: 1px solid rgba(34,197,94,0.2); border-radius: 8px; text-align: center; }
+.main-goal-label { font-family: 'Barlow Condensed', sans-serif; font-size: 10px; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase; color: var(--green); margin-bottom: 4px; }
+.main-goal-text { font-size: 13px; color: var(--muted); line-height: 1.5; }
+
+.legend { display: flex; gap: 16px; padding: 12px 16px; flex-wrap: wrap; }
+.legend-item { display: flex; align-items: center; gap: 6px; font-size: 11px; font-family: 'Barlow Condensed', sans-serif; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.legend-dot { width: 8px; height: 8px; border-radius: 50%; }
+
+/* ── Weekly Summary ─────────────────────────────────────── */
+.weekly-summary {
+  margin: 0 16px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.weekly-summary-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 16px; cursor: pointer; user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.15s;
+}
+.weekly-summary-header:hover { background: var(--surface2); }
+.weekly-summary-title {
+  font-family: 'Barlow Condensed', sans-serif; font-weight: 700;
+  font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted);
+  display: flex; align-items: center; gap: 8px;
+}
+.weekly-summary-toggle {
+  font-family: 'Barlow Condensed', sans-serif; font-size: 11px; font-weight: 700;
+  letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted);
+  transition: transform 0.2s;
+}
+.weekly-summary-toggle.open { transform: rotate(180deg); }
+.weekly-summary-body { display: none; padding: 0 16px 14px; }
+.weekly-summary-body.open { display: block; }
+
+.week-stat-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 7px 0; border-bottom: 1px solid rgba(255,255,255,0.03);
+}
+.week-stat-row:last-child { border-bottom: none; }
+.week-stat-label { font-size: 13px; color: var(--text); flex: 1; }
+.week-stat-area { font-family: 'Barlow Condensed', sans-serif; font-size: 10px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); min-width: 60px; }
+.week-stat-bar-track { width: 80px; height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; flex-shrink: 0; }
+.week-stat-bar-fill { height: 100%; border-radius: 2px; transition: width 0.4s; }
+.week-stat-count { font-family: 'Barlow Condensed', sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; min-width: 32px; text-align: right; }
+.week-section-title {
+  font-family: 'Barlow Condensed', sans-serif; font-size: 10px; font-weight: 700;
+  letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted);
+  padding: 10px 0 4px; margin-top: 4px; border-top: 1px solid var(--border);
+}
+.week-section-title:first-child { border-top: none; margin-top: 0; padding-top: 4px; }
+.week-empty { font-size: 12px; color: var(--muted); padding: 6px 0; font-style: italic; }
+
+/* ── Tasks ──────────────────────────────────────────────── */
+.area-section { margin: 0 16px 16px; }
+.area-header { display: flex; align-items: center; gap: 12px; padding: 12px 0 8px; border-bottom: 1px solid var(--border); margin-bottom: 2px; }
+.area-color-bar { width: 4px; height: 28px; border-radius: 2px; flex-shrink: 0; }
+.area-title { font-family: 'Barlow Condensed', sans-serif; font-weight: 900; font-size: 18px; letter-spacing: 0.06em; text-transform: uppercase; flex: 1; }
+.area-count { font-family: 'Barlow Condensed', sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0.1em; color: var(--muted); }
+.area-count.done { color: var(--green); }
+
+.task-row { display: flex; align-items: flex-start; gap: 12px; padding: 10px 4px; border-bottom: 1px solid rgba(255,255,255,0.03); cursor: pointer; transition: background 0.15s; border-radius: 4px; margin: 1px 0; user-select: none; -webkit-tap-highlight-color: transparent; }
+.task-row:hover { background: var(--surface2); }
+.task-row.completed { background: var(--green-dim); }
+.task-row.completed:hover { background: rgba(34,197,94,0.12); }
+.task-check { width: 22px; height: 22px; border: 1.5px solid var(--border); border-radius: 5px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; transition: all 0.2s ease; background: transparent; margin-top: 1px; }
+.task-row.completed .task-check { background: var(--green); border-color: var(--green); box-shadow: 0 0 10px var(--green-glow); }
+.check-svg { width: 13px; height: 13px; opacity: 0; transform: scale(0.5); transition: all 0.2s ease; }
+.task-row.completed .check-svg { opacity: 1; transform: scale(1); }
+.task-body { flex: 1; min-width: 0; }
+.task-text { font-size: 14px; line-height: 1.4; color: var(--text); transition: color 0.2s; }
+.task-row.completed .task-text { color: var(--green); }
+
+.suggest-badge { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; margin-left: 4px; font-family: 'Barlow Condensed', sans-serif; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; padding: 2px 7px; border-radius: 3px; flex-shrink: 0; }
+.suggest-today { background: rgba(250,204,21,0.12); color: #fbbf24; border: 1px solid rgba(250,204,21,0.25); }
+.suggest-tomorrow { background: rgba(148,163,184,0.1); color: #94a3b8; border: 1px solid rgba(148,163,184,0.2); }
+.suggest-soon { background: rgba(148,163,184,0.07); color: #64748b; border: 1px solid rgba(148,163,184,0.12); }
+
+.ongoing-row { cursor: default; opacity: 0.75; }
+.ongoing-row:hover { background: transparent; }
+.ongoing-dot { width: 22px; height: 22px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; margin-top: 1px; }
+.ongoing-dot::after { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #818cf8; opacity: 0.7; }
+
+.deadline-tag { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; font-family: 'Barlow Condensed', sans-serif; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; padding: 2px 7px; border-radius: 3px; }
+.freq-badge { font-family: 'Barlow Condensed', sans-serif; font-size: 10px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; padding: 2px 7px; border-radius: 3px; flex-shrink: 0; margin-top: 2px; }
+.freq-daily { background: rgba(59,130,246,0.12); color: #60a5fa; }
+.freq-weekly { background: rgba(245,158,11,0.12); color: #fbbf24; }
+.freq-monthly { background: rgba(168,85,247,0.12); color: #c084fc; }
+.freq-biweekly { background: rgba(236,72,153,0.12); color: #f472b6; }
+.freq-xweek { background: rgba(59,130,246,0.08); color: #93c5fd; }
+.freq-ongoing { background: rgba(99,102,241,0.1); color: #818cf8; }
+
+.study-list { padding: 8px 4px 4px 40px; display: flex; flex-wrap: wrap; gap: 8px; }
+.player-chip { font-family: 'Barlow Condensed', sans-serif; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; padding: 4px 10px; background: var(--surface2); border: 1px solid var(--border); border-radius: 20px; color: var(--muted); }
+
+.reset-btn { display: block; margin: 24px auto 0; background: transparent; border: 1px solid rgba(255,255,255,0.1); color: var(--muted); font-family: 'Barlow Condensed', sans-serif; font-size: 12px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; padding: 8px 20px; border-radius: 4px; cursor: pointer; transition: all 0.2s; }
+.reset-btn:hover { border-color: rgba(239,68,68,0.4); color: #f87171; }
+
+.toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(80px); background: var(--surface); border: 1px solid rgba(34,197,94,0.3); color: var(--green); font-family: 'Barlow Condensed', sans-serif; font-size: 13px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; padding: 10px 20px; border-radius: 6px; transition: transform 0.4s ease; z-index: 999; white-space: nowrap; }
+.toast.show { transform: translateX(-50%) translateY(0); }
+
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+
+/* ── Auth Screen ─────────────────────────────────────── */
+#auth-screen {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 100vh; padding: 24px;
+}
+.auth-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 36px 32px;
+  width: 100%; max-width: 380px;
+}
+.auth-logo {
+  font-family: 'Barlow Condensed', sans-serif; font-weight: 900;
+  font-size: 28px; letter-spacing: 0.05em; text-transform: uppercase;
+  color: var(--text); text-align: center; margin-bottom: 6px;
+}
+.auth-logo span { color: var(--green); }
+.auth-sub {
+  text-align: center; font-size: 12px; color: var(--muted);
+  letter-spacing: 0.06em; margin-bottom: 28px;
+  font-family: 'Barlow Condensed', sans-serif; font-weight: 600; text-transform: uppercase;
+}
+.auth-tabs {
+  display: flex; margin-bottom: 24px;
+  border-bottom: 1px solid var(--border);
+}
+.auth-tab {
+  flex: 1; padding: 10px; text-align: center; cursor: pointer;
+  font-family: 'Barlow Condensed', sans-serif; font-weight: 700;
+  font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--muted); border-bottom: 2px solid transparent;
+  margin-bottom: -1px; transition: all 0.2s;
+}
+.auth-tab.active { color: var(--green); border-bottom-color: var(--green); }
+.auth-field {
+  margin-bottom: 14px;
+}
+.auth-field label {
+  display: block; font-family: 'Barlow Condensed', sans-serif;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.12em;
+  text-transform: uppercase; color: var(--muted); margin-bottom: 6px;
+}
+.auth-field input {
+  width: 100%; background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 6px; padding: 10px 14px; color: var(--text);
+  font-family: 'Barlow', sans-serif; font-size: 14px;
+  outline: none; transition: border-color 0.2s;
+}
+.auth-field input:focus { border-color: rgba(34,197,94,0.4); }
+.auth-btn {
+  width: 100%; padding: 12px; margin-top: 8px;
+  background: var(--green); border: none; border-radius: 6px;
+  font-family: 'Barlow Condensed', sans-serif; font-weight: 700;
+  font-size: 14px; letter-spacing: 0.1em; text-transform: uppercase;
+  color: #0a0a0c; cursor: pointer; transition: opacity 0.2s;
+}
+.auth-btn:hover { opacity: 0.88; }
+.auth-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.auth-error {
+  margin-top: 12px; padding: 10px 14px;
+  background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.25);
+  border-radius: 6px; color: #f87171;
+  font-size: 13px; line-height: 1.4; display: none;
+}
+.auth-error.show { display: block; }
+
+/* User menu in header */
+.user-menu {
+  display: flex; align-items: center; gap: 8px;
+  cursor: pointer; padding: 4px 10px; border-radius: 4px;
+  background: var(--surface2); border: 1px solid var(--border);
+  transition: border-color 0.2s;
+}
+.user-menu:hover { border-color: rgba(255,255,255,0.15); }
+.user-email {
+  font-family: 'Barlow Condensed', sans-serif; font-size: 11px;
+  font-weight: 600; letter-spacing: 0.08em; color: var(--muted);
+  max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.signout-btn {
+  font-family: 'Barlow Condensed', sans-serif; font-size: 10px;
+  font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+  color: #ef4444; background: none; border: none; cursor: pointer; padding: 0;
+}
+
+/* Sync indicator */
+.sync-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--green); opacity: 0;
+  transition: opacity 0.3s;
+  display: inline-block; margin-left: 4px;
+  box-shadow: 0 0 6px var(--green);
+}
+.sync-dot.syncing { opacity: 1; animation: pulse 1s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+/* Loading overlay */
+#loading-screen {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 100vh; flex-direction: column; gap: 16px;
+}
+.loading-logo {
+  font-family: 'Barlow Condensed', sans-serif; font-weight: 900;
+  font-size: 32px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text);
+}
+.loading-logo span { color: var(--green); }
+.loading-spinner {
+  width: 24px; height: 24px; border: 2px solid var(--border);
+  border-top-color: var(--green); border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<canvas id="confetti-canvas" style="position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:9999;display:none;"></canvas>
+
+<!-- Loading screen (shown while Firebase initialises) -->
+<div id="loading-screen">
+  <div class="loading-logo">CM<span>.</span>Tracker</div>
+  <div class="loading-spinner"></div>
+</div>
+
+<!-- Auth screen (shown when logged out) -->
+<div id="auth-screen" style="display:none;">
+  <div class="auth-card">
+    <div class="auth-logo">CM<span>.</span>Tracker</div>
+    <div class="auth-sub">MLS Next Training System</div>
+    <div class="auth-tabs">
+      <div class="auth-tab active" id="tab-login" onclick="switchTab('login')">Log In</div>
+      <div class="auth-tab" id="tab-signup" onclick="switchTab('signup')">Sign Up</div>
+    </div>
+    <div id="auth-form-login">
+      <div class="auth-field"><label>Email</label><input type="email" id="login-email" placeholder="your@email.com" onkeydown="if(event.key==='Enter')doLogin()"></div>
+      <div class="auth-field"><label>Password</label><input type="password" id="login-password" placeholder="••••••••" onkeydown="if(event.key==='Enter')doLogin()"></div>
+      <button class="auth-btn" id="login-btn" onclick="doLogin()">Log In</button>
+    </div>
+    <div id="auth-form-signup" style="display:none;">
+      <div class="auth-field"><label>Email</label><input type="email" id="signup-email" placeholder="your@email.com" onkeydown="if(event.key==='Enter')doSignup()"></div>
+      <div class="auth-field"><label>Password</label><input type="password" id="signup-password" placeholder="Min 6 characters" onkeydown="if(event.key==='Enter')doSignup()"></div>
+      <div class="auth-field"><label>Confirm Password</label><input type="password" id="signup-confirm" placeholder="Repeat password" onkeydown="if(event.key==='Enter')doSignup()"></div>
+      <button class="auth-btn" id="signup-btn" onclick="doSignup()">Create Account</button>
+    </div>
+    <div class="auth-error" id="auth-error"></div>
+  </div>
+</div>
+
+<!-- Main app (shown when logged in) -->
+<div id="main-app" style="display:none;">
+<header>
+  <div class="header-top">
+    <div class="logo">CM<span>.</span>Tracker <span class="sync-dot" id="syncDot"></span></div>
+    <div class="header-right">
+      <div class="streak-badge zero" id="streakBadge"><span class="streak-fire">🔥</span><span id="streakCount">0</span> DAY STREAK</div>
+      <div class="date-display" id="dateDisplay"></div>
+      <div class="user-menu" id="userMenu">
+        <span class="user-email" id="userEmail"></span>
+        <button class="signout-btn" onclick="doSignOut()">Sign out</button>
+      </div>
+    </div>
+  </div>
+  <div class="progress-strip">
+    <div class="progress-bar-track">
+      <div class="progress-bar-fill" id="progressFill" style="width:0%"></div>
+    </div>
+    <div class="progress-label" id="progressLabel">0%</div>
+  </div>
+</header>
+
+<div class="main-goal">
+  <div class="main-goal-label">Main Goal</div>
+  <div class="main-goal-text">Become an MLS NEXT-level center midfielder by July 2026 through elite technical consistency, tactical IQ, fitness, and exposure.</div>
+</div>
+
+<div class="legend">
+  <div class="legend-item"><div class="legend-dot" style="background:#60a5fa"></div>Daily</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#fbbf24"></div>Weekly</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#f472b6"></div>Biweekly</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#c084fc"></div>Monthly</div>
+</div>
+
+<div class="weekly-summary" id="weeklySummary">
+  <div class="weekly-summary-header" onclick="toggleWeeklySummary()">
+    <div class="weekly-summary-title">
+      <span>📊</span>
+      <span>Week in Review</span>
+      <span id="weekSummaryBadge" style="font-size:11px;color:var(--green);margin-left:4px;"></span>
+    </div>
+    <div class="weekly-summary-toggle" id="weeklyToggleArrow">▼</div>
+  </div>
+  <div class="weekly-summary-body" id="weeklySummaryBody"></div>
+</div>
+
+<div id="app"></div>
+<div id="toast" class="toast">New day — daily tasks reset</div>
+<button class="reset-btn" onclick="confirmReset()">Reset today's daily tasks</button>
+</div><!-- end main-app -->
+
+<script>
+// ── Firebase config ───────────────────────────────────────────────────────────
+// REPLACE these values with your own Firebase project config.
+// Free setup guide: https://firebase.google.com/docs/web/setup
+// 1. Go to console.firebase.google.com → New project
+// 2. Add a web app → copy the firebaseConfig object shown
+// 3. Enable Authentication → Email/Password
+// 4. Enable Firestore Database → Start in test mode
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyDYo4H-4uA12ioSPXM6ZSDKlIXls7cVKwE",
+  authDomain: "cm-tracker-7ae8a.firebaseapp.com",
+  projectId: "cm-tracker-7ae8a",
+  storageBucket: "cm-tracker-7ae8a.firebasestorage.app",
+  messagingSenderId: "471454190836",
+  appId: "1:471454190836:web:6fe81054a270138d7be2a1",
+  measurementId: "G-TEZXJEY8Y3"
+};
+
+firebase.initializeApp(FIREBASE_CONFIG);
+const auth = firebase.auth();
+const db   = firebase.firestore();
+
+// ── Auth UI ───────────────────────────────────────────────────────────────────
+function switchTab(tab) {
+  document.getElementById('tab-login').classList.toggle('active', tab === 'login');
+  document.getElementById('tab-signup').classList.toggle('active', tab === 'signup');
+  document.getElementById('auth-form-login').style.display  = tab === 'login'  ? '' : 'none';
+  document.getElementById('auth-form-signup').style.display = tab === 'signup' ? '' : 'none';
+  clearAuthError();
+}
+function showAuthError(msg) {
+  const el = document.getElementById('auth-error');
+  el.textContent = msg; el.classList.add('show');
+}
+function clearAuthError() {
+  document.getElementById('auth-error').classList.remove('show');
+}
+function setAuthBusy(busy) {
+  document.getElementById('login-btn').disabled  = busy;
+  document.getElementById('signup-btn').disabled = busy;
+}
+
+function doLogin() {
+  clearAuthError();
+  const email = document.getElementById('login-email').value.trim();
+  const pass  = document.getElementById('login-password').value;
+  if (!email || !pass) { showAuthError('Please enter your email and password.'); return; }
+  setAuthBusy(true);
+  auth.signInWithEmailAndPassword(email, pass)
+    .catch(e => { showAuthError(friendlyAuthError(e.code)); setAuthBusy(false); });
+}
+
+function doSignup() {
+  clearAuthError();
+  const email   = document.getElementById('signup-email').value.trim();
+  const pass    = document.getElementById('signup-password').value;
+  const confirm = document.getElementById('signup-confirm').value;
+  if (!email || !pass) { showAuthError('Please fill in all fields.'); return; }
+  if (pass.length < 6) { showAuthError('Password must be at least 6 characters.'); return; }
+  if (pass !== confirm) { showAuthError('Passwords do not match.'); return; }
+  setAuthBusy(true);
+  auth.createUserWithEmailAndPassword(email, pass)
+    .catch(e => { showAuthError(friendlyAuthError(e.code)); setAuthBusy(false); });
+}
+
+function doSignOut() {
+  if (!confirm('Sign out?')) return;
+  auth.signOut();
+}
+
+function friendlyAuthError(code) {
+  const map = {
+    'auth/user-not-found':    'No account found with that email.',
+    'auth/wrong-password':    'Incorrect password.',
+    'auth/invalid-email':     'Invalid email address.',
+    'auth/email-already-in-use': 'An account with this email already exists.',
+    'auth/too-many-requests': 'Too many attempts — please wait a moment.',
+    'auth/network-request-failed': 'Network error — check your connection.',
+    'auth/invalid-credential': 'Incorrect email or password.',
+  };
+  return map[code] || 'Something went wrong. Please try again.';
+}
+
+// ── Firestore state ───────────────────────────────────────────────────────────
+let _cachedState = {};
+let _unsubscribe  = null;
+let _currentUid   = null;
+let _syncTimeout  = null;
+
+function userDoc(uid) {
+  return db.collection('users').doc(uid);
+}
+
+function showSync() {
+  const dot = document.getElementById('syncDot');
+  dot.classList.add('syncing');
+  clearTimeout(_syncTimeout);
+  _syncTimeout = setTimeout(() => dot.classList.remove('syncing'), 1200);
+}
+
+// Subscribe to real-time Firestore updates for this user
+function subscribeToState(uid) {
+  if (_unsubscribe) _unsubscribe();
+  _unsubscribe = userDoc(uid).onSnapshot(snap => {
+    _cachedState = snap.exists ? (snap.data() || {}) : {};
+    showSync();
+    render();
+  }, err => {
+    console.error('Firestore error:', err);
+  });
+}
+
+function loadState() {
+  return _cachedState;
+}
+
+function saveState(s) {
+  _cachedState = s;
+  if (!_currentUid) return;
+  showSync();
+  userDoc(_currentUid).set(s, { merge: true }).catch(e => console.error('Save error:', e));
+}
+
+// ── Auth state observer ───────────────────────────────────────────────────────
+auth.onAuthStateChanged(user => {
+  document.getElementById('loading-screen').style.display = 'none';
+  if (user) {
+    _currentUid = user.uid;
+    document.getElementById('userEmail').textContent = user.email;
+    document.getElementById('auth-screen').style.display = 'none';
+    document.getElementById('main-app').style.display   = 'block';
+    subscribeToState(user.uid);
+  } else {
+    _currentUid = null;
+    if (_unsubscribe) { _unsubscribe(); _unsubscribe = null; }
+    _cachedState = {};
+    document.getElementById('main-app').style.display   = 'none';
+    document.getElementById('auth-screen').style.display = 'flex';
+    setAuthBusy(false);
+  }
+});
+
+// ── Core tracker JS ───────────────────────────────────────────────────────────
+const AREAS = [
+  { id:'a1', label:'Area 1', name:'Ball Mastery & Touch', color:'#7bb3d4', tasks:[
+    {id:'a1t1',text:'1,500 touches minimum',freq:'daily'},
+    {id:'a1t2',text:'10-minute weak foot only work',freq:'daily'},
+    {id:'a1t3',text:'100 inside-inside touches each foot',freq:'daily'},
+    {id:'a1t4',text:'100 sole rolls + pullbacks',freq:'daily'},
+    {id:'a1t5',text:'Cone dribble circuit under 45 seconds',freq:'5xweek'},
+    {id:'a1t6',text:'First-touch directional drill — 50 reps',freq:'3xweek'},
+    {id:'a1t7',text:'Juggle 500 total touches without frustration',freq:'weekly'},
+    {id:'a1t8',text:'Record touch session and review mistakes',freq:'monthly'},
+  ]},
+  { id:'a2', label:'Area 2', name:'Passing & Receiving', color:'#c07a3a', tasks:[
+    {id:'a2t1',text:'200 wall passes each foot',freq:'daily'},
+    {id:'a2t2',text:'50 one-touch passes each foot',freq:'daily'},
+    {id:'a2t3',text:'Receive across body — 40 reps',freq:'4xweek'},
+    {id:'a2t4',text:'Half-turn receiving drill — 40 reps',freq:'4xweek'},
+    {id:'a2t5',text:'Long passing — 30 balls each foot',freq:'3xweek'},
+    {id:'a2t6',text:'10-min passing session with fewer than 5 mistakes',freq:'weekly'},
+    {id:'a2t7',text:'Practice scanning before every touch',freq:'weekly'},
+    {id:'a2t8',text:'Test pass accuracy — goal of 85%+',freq:'monthly'},
+  ]},
+  { id:'a3', label:'Area 3', name:'Scanning & Vision', color:'#3b8bd4', tasks:[
+    {id:'a3t1',text:'Shoulder check before every receive drill',freq:'daily'},
+    {id:'a3t2',text:'Watch 15 minutes of elite midfielders',freq:'daily'},
+    {id:'a3t3',text:'Call out a color/number before touching ball',freq:'5xweek'},
+    {id:'a3t4',text:'Small-space decision drills',freq:'3xweek'},
+    {id:'a3t5',text:"Analyze one pro midfielder's movement",freq:'weekly'},
+    {id:'a3t6',text:'Identify 3 moments you could scan faster',freq:'weekly'},
+    {id:'a3t7',text:'Review game clips focusing only on positioning',freq:'monthly'},
+    {id:'a3t8',text:'Improve speed of play in tight spaces',freq:'monthly'},
+  ]},
+  { id:'a4', label:'Area 4', name:'Fitness & Conditioning', color:'#7b1e3a', tasks:[
+    {id:'a4t1',text:'Interval runs (15–20 minutes)',freq:'3xweek'},
+    {id:'a4t2',text:'Sprint work — 10x20 yards',freq:'2xweek'},
+    {id:'a4t3',text:'Hill sprints or resistance runs',freq:'2xweek'},
+    {id:'a4t4',text:'Core circuit — 10 minutes',freq:'3xweek'},
+    {id:'a4t5',text:'Lower-body strength session',freq:'2xweek'},
+    {id:'a4t6',text:'Endurance session — 30–45 minutes',freq:'weekly'},
+    {id:'a4t7',text:'Mobility session — 20 minutes',freq:'weekly'},
+    {id:'a4t8',text:'Retest mile time and sprint speed',freq:'monthly'},
+  ]},
+  { id:'a6', label:'Area 6', name:'Tactical IQ', color:'#1a6bc2', tasks:[
+    {id:'a6t1',text:'Watch one full professional match',freq:'weekly'},
+    {id:'a6t2',text:'Study center-mid positioning — 20 minutes',freq:'weekly'},
+    {id:'a6t3',text:'Learn pressing triggers — press vs. hold shape in 3 scenarios',freq:'weekly'},
+    {id:'a6t4',text:'Understand build-out patterns',freq:'weekly'},
+    {id:'a6t5',text:'Practice opening body shape before receiving',freq:'weekly'},
+    {id:'a6t6',text:'Write 3 tactical mistakes you made and how to correct them',freq:'biweekly'},
+    {id:'a6t7',text:'Review clips without watching the ball',freq:'monthly'},
+    {id:'a6t8',text:'Improve communication habits on field',freq:'monthly'},
+  ]},
+  { id:'a7', label:'Area 7', name:'Mentality & Discipline', color:'#1a2e5c', tasks:[
+    {id:'a7t1',text:'Wake up at a consistent time',freq:'daily'},
+    {id:'a7t2',text:'Complete training even when tired',freq:'daily'},
+    {id:'a7t3',text:'No phone during workouts',freq:'daily'},
+    {id:'a7t4',text:'Set 1 measurable improvement goal',freq:'weekly'},
+    {id:'a7t5',text:'Journal progress and weaknesses',freq:'weekly'},
+    {id:'a7t6',text:'Train at game speed',freq:'weekly'},
+    {id:'a7t7',text:'Ask someone to critique your game honestly',freq:'monthly'},
+    {id:'a7t8',text:'Review whether habits match MLS NEXT standards',freq:'monthly'},
+  ]},
+  { id:'a8', label:'Area 8', name:'Recovery & Nutrition', color:'#7a7f8f', tasks:[
+    {id:'a8t1',text:'Sleep 8–9 hours',freq:'daily'},
+    {id:'a8t2',text:'Hydrate throughout the day',freq:'daily'},
+    {id:'a8t3',text:'Protein with meals',freq:'daily'},
+    {id:'a8t4',text:'Stretch after sessions',freq:'daily'},
+    {id:'a8t5',text:'One full recovery day',freq:'weekly'},
+    {id:'a8t6',text:'Ice/stretch sore areas if needed',freq:'weekly'},
+    {id:'a8t7',text:'Avoid junk food before training',freq:'weekly'},
+    {id:'a8t8',text:'Monitor energy and soreness levels',freq:'monthly'},
+  ]}
+];
+
+// ── Period helpers ────────────────────────────────────────────────────────────
+function todayStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+
+// Monday of the current week (YYYY-MM-DD)
+function weekStr() {
+  const d = new Date();
+  const day = d.getDay();
+  const diff = (day === 0) ? -6 : 1 - day;
+  const mon = new Date(d);
+  mon.setDate(d.getDate() + diff);
+  return `${mon.getFullYear()}-${String(mon.getMonth()+1).padStart(2,'0')}-${String(mon.getDate()).padStart(2,'0')}`;
+}
+
+function monthStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+}
+
+// Biweekly: uses the Monday that started the current 2-week block.
+// We count Mondays from a fixed epoch (2026-01-05, a Monday), floor to even blocks.
+function biweekStr() {
+  const EPOCH = new Date('2026-01-05'); // a known Monday
+  const now = new Date();
+  const day = now.getDay();
+  const diff = (day === 0) ? -6 : 1 - day;
+  const thisMonday = new Date(now);
+  thisMonday.setDate(now.getDate() + diff);
+  thisMonday.setHours(0,0,0,0);
+  const msPerWeek = 7 * 24 * 3600 * 1000;
+  const weeksSinceEpoch = Math.floor((thisMonday - EPOCH) / msPerWeek);
+  const periodStart = weeksSinceEpoch - (weeksSinceEpoch % 2); // floor to even
+  const periodMonday = new Date(EPOCH.getTime() + periodStart * msPerWeek);
+  return `bw-${periodMonday.getFullYear()}-${String(periodMonday.getMonth()+1).padStart(2,'0')}-${String(periodMonday.getDate()).padStart(2,'0')}`;
+}
+
+function periodKey(freq) {
+  if (freq === 'daily') return todayStr();
+  if (freq === 'weekly') return weekStr();
+  if (freq === 'monthly') return monthStr();
+  if (freq === 'biweekly') return biweekStr();
+  return weekStr(); // Nx/week
+}
+
+
+// ── State functions replaced by Firestore above ───────────────────────────────
+function isComplete(state, task) {
+  return (state.completions || {})[task.id] === periodKey(task.freq);
+}
+
+function toggleTask(taskId) {
+  const task = findTask(taskId);
+  if (!task) return;
+  const state = loadState();
+  if (!state.completions) state.completions = {};
+  const key = periodKey(task.freq);
+  if (state.completions[taskId] === key) {
+    delete state.completions[taskId];
+  } else {
+    state.completions[taskId] = key;
+  }
+  updateStreakOnCheck(state);
+  saveState(state);
+  render();
+}
+
+function findTask(id) {
+  for (const a of AREAS) {
+    const t = a.tasks.find(t => t.id === id);
+    if (t) return t;
+  }
+  return null;
+}
+
+function confirmReset() {
+  if (!confirm("Reset all of today's daily tasks?")) return;
+  const state = loadState();
+  if (!state.completions) state.completions = {};
+  const today = todayStr();
+  for (const a of AREAS) {
+    for (const t of a.tasks) {
+      if (t.freq === 'daily' && state.completions[t.id] === today) {
+        delete state.completions[t.id];
+      }
+    }
+  }
+  saveState(state);
+  render();
+}
+
+// ── Streak logic ──────────────────────────────────────────────────────────────
+// A "day is complete" = all daily non-ongoing tasks were checked off that day.
+// We track this via state.streakDays: { "YYYY-MM-DD": true }
+
+const ONGOING_IDS_SET = new Set([
+  'a8t1','a8t2','a8t3','a8t4','a8t7',
+  'a7t1','a7t2','a7t3',
+]);
+
+const DAILY_NONONGONG_IDS = [];
+for (const a of AREAS) {
+  for (const t of a.tasks) {
+    if (t.freq === 'daily' && !ONGOING_IDS_SET.has(t.id)) DAILY_NONONGONG_IDS.push(t.id);
+  }
+}
+
+function updateStreakOnCheck(state) {
+  if (!state.completions) return;
+  if (!state.streakDays) state.streakDays = {};
+  const today = todayStr();
+  // Check if all non-ongoing daily tasks are done today
+  const allDone = DAILY_NONONGONG_IDS.every(id => state.completions[id] === today);
+  if (allDone) {
+    state.streakDays[today] = true;
+  } else {
+    delete state.streakDays[today];
+  }
+  saveState(state);
+}
+
+function calcStreak(state) {
+  const days = state.streakDays || {};
+  let streak = 0;
+  const d = new Date();
+  // Start from today and go backwards
+  for (let i = 0; i < 365; i++) {
+    const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    if (days[key]) {
+      streak++;
+      d.setDate(d.getDate() - 1);
+    } else {
+      // Allow today to be incomplete without breaking streak
+      if (i === 0) { d.setDate(d.getDate() - 1); continue; }
+      break;
+    }
+  }
+  return streak;
+}
+
+// ── Deadline / time helpers ────────────────────────────────────────────────────
+function hoursLeftInDay() {
+  const now = new Date();
+  const midnight = new Date(now); midnight.setHours(24,0,0,0);
+  return (midnight - now) / 3600000;
+}
+function hoursLeftInWeek() {
+  const now = new Date();
+  const day = now.getDay();
+  const daysUntilSunday = day === 0 ? 0 : 7 - day;
+  const end = new Date(now); end.setDate(now.getDate() + daysUntilSunday); end.setHours(23,59,59,999);
+  return (end - now) / 3600000;
+}
+function hoursLeftInMonth() {
+  const now = new Date();
+  const end = new Date(now.getFullYear(), now.getMonth()+1, 0, 23,59,59,999);
+  return (end - now) / 3600000;
+}
+function hoursLeftInBiweek() {
+  // End of current biweek = 14 days from the period-start Monday
+  const EPOCH = new Date('2026-01-05');
+  const now = new Date();
+  const day = now.getDay();
+  const diff = (day === 0) ? -6 : 1 - day;
+  const thisMonday = new Date(now); thisMonday.setDate(now.getDate() + diff); thisMonday.setHours(0,0,0,0);
+  const msPerWeek = 7*24*3600*1000;
+  const weeksSinceEpoch = Math.floor((thisMonday - EPOCH) / msPerWeek);
+  const periodStart = weeksSinceEpoch - (weeksSinceEpoch % 2);
+  const periodMonday = new Date(EPOCH.getTime() + periodStart * msPerWeek);
+  const periodEnd = new Date(periodMonday.getTime() + 14*24*3600*1000 - 1);
+  return (periodEnd - now) / 3600000;
+}
+function hoursLeft(freq) {
+  if (freq === 'daily') return hoursLeftInDay();
+  if (freq === 'weekly') return hoursLeftInWeek();
+  if (freq === 'monthly') return hoursLeftInMonth();
+  if (freq === 'biweekly') return hoursLeftInBiweek();
+  return hoursLeftInWeek();
+}
+
+// ── Color helpers ─────────────────────────────────────────────────────────────
+function lerpRGB(a, b, t) {
+  t = Math.max(0, Math.min(1, t));
+  return [Math.round(a[0]+(b[0]-a[0])*t), Math.round(a[1]+(b[1]-a[1])*t), Math.round(a[2]+(b[2]-a[2])*t)];
+}
+function deadlineStyle(h, maxH) {
+  const GL=[74,222,128], GD=[21,128,61], YL=[253,224,71], YD=[161,98,7], RL=[252,165,165], RD=[185,28,28];
+  let rgb;
+  if (h > 7*24) { const t = 1-((h-7*24)/Math.max(1,maxH-7*24)); rgb = lerpRGB(GL,GD,t); }
+  else if (h > 24) { const t = 1-((h-24)/(7*24-24)); rgb = lerpRGB(YL,YD,t); }
+  else { const t = 1-(h/24); rgb = lerpRGB(RL,RD,t); }
+  const [r,g,b] = rgb;
+  return { color:`rgb(${r},${g},${b})`, bg:`rgba(${r},${g},${b},0.1)` };
+}
+
+// ── Deadline tag ──────────────────────────────────────────────────────────────
+function deadlineTag(freq, done, taskId) {
+  if (ONGOING_IDS_SET.has(taskId)) {
+    return `<div class="deadline-tag" style="background:rgba(99,102,241,0.1);color:#818cf8">↻ Ongoing — every day</div>`;
+  }
+  const h = hoursLeft(freq);
+  const days = Math.floor(h/24), hrs = Math.floor(h%24), mins = Math.floor((h*60)%60);
+  const isMultiRep = ['5xweek','4xweek','3xweek','2xweek'].includes(freq);
+  if (done) {
+    if (isMultiRep) return `<div class="deadline-tag" style="background:rgba(34,197,94,0.12);color:#22c55e">✓ Done for today</div>`;
+    const labels = {daily:'✓ Done today',weekly:'✓ Done this week',monthly:'✓ Done this month',biweekly:'✓ Done this period'};
+    return `<div class="deadline-tag" style="background:rgba(34,197,94,0.12);color:#22c55e">${labels[freq]||'✓ Done this week'}</div>`;
+  }
+  const maxH = freq==='monthly'?31*24 : freq==='biweekly'?14*24 : freq==='daily'?24 : 7*24;
+  let style, label;
+  if (freq === 'daily') {
+    const t = 1-(h/24);
+    const [r,g,b2] = lerpRGB([252,165,165],[185,28,28],t);
+    style = `background:rgba(${r},${g},${b2},0.12);color:rgb(${r},${g},${b2})`;
+    label = h<=1 ? `${mins}m left today` : `${hrs}h ${mins}m left today`;
+  } else {
+    const s = deadlineStyle(h, maxH);
+    style = `background:${s.bg};color:${s.color}`;
+    if (h<=1) label = `${mins}m left — do it NOW`;
+    else if (h<=24) label = `${hrs}h ${mins}m left`;
+    else label = `${days}d ${hrs}h left`;
+  }
+  return `<div class="deadline-tag" style="${style}">${label}</div>`;
+}
+
+// ── Task metadata ─────────────────────────────────────────────────────────────
+const TASK_TYPE = {
+  a1t1:'light',a1t2:'light',a1t3:'light',a1t4:'light',a1t5:'light',a1t6:'light',a1t7:'light',a1t8:'mental',
+  a2t1:'light',a2t2:'light',a2t3:'light',a2t4:'light',a2t5:'light',a2t6:'light',a2t7:'light',a2t8:'mental',
+  a3t1:'light',a3t2:'mental',a3t3:'light',a3t4:'light',a3t5:'mental',a3t6:'mental',a3t7:'mental',a3t8:'mental',
+  a4t1:'heavy',a4t2:'heavy',a4t3:'heavy',a4t4:'heavy',a4t5:'heavy',a4t6:'heavy',a4t7:'light',a4t8:'mental',
+  a6t1:'mental',a6t2:'mental',a6t3:'mental',a6t4:'mental',a6t5:'light',a6t6:'mental',a6t7:'mental',a6t8:'mental',
+  a7t1:'mental',a7t2:'mental',a7t3:'mental',a7t4:'mental',a7t5:'mental',a7t6:'light',a7t7:'mental',a7t8:'mental',
+  a8t1:'mental',a8t2:'mental',a8t3:'mental',a8t4:'light',a8t5:'mental',a8t6:'light',a8t7:'mental',a8t8:'mental',
+};
+
+const DAY_CHARACTER = {
+  0:'recovery',  // Sun
+  1:'technical', // Mon
+  2:'heavy',     // Tue
+  3:'recovery',  // Wed
+  4:'heavy',     // Thu
+  5:'tactical',  // Fri
+  6:'mixed',     // Sat
+};
+
+function allowedOn(taskType, dayChar) {
+  if (dayChar === 'recovery') return taskType === 'mental';
+  if (dayChar === 'heavy') return true;
+  if (dayChar === 'technical') return taskType === 'light' || taskType === 'mental';
+  if (dayChar === 'tactical') return taskType === 'light' || taskType === 'mental';
+  if (dayChar === 'mixed') return true;
+  return taskType !== 'heavy';
+}
+
+const TASK_DAY_PIN = { 'a8t5': 'recovery' };
+
+// ── Scheduler ─────────────────────────────────────────────────────────────────
+// Key principle: schedule is built from ACTUAL state — what's already done
+// this period is respected. Completed tasks are marked done. Remaining reps
+// for Nx/week tasks are spread across remaining days proportionally.
+// This makes the schedule version-agnostic: it always reflects reality.
+function buildSchedule(state) {
+  const schedule = new Map();
+  const todayDow = new Date().getDay();
+  const completions = state.completions || {};
+
+  function daysLeft(freq) { return hoursLeft(freq) / 24; }
+  function timesRequired(freq) {
+    return {daily:1,weekly:1,monthly:1,biweekly:1,'5xweek':5,'4xweek':4,'3xweek':3,'2xweek':2}[freq] || 1;
+  }
+
+  // Days remaining in the period including today (min 1)
+  function daysInPeriod(freq) {
+    return Math.max(1, Math.ceil(daysLeft(freq)));
+  }
+
+  const dayLoad = {};
+  function load(d) { return dayLoad[d] || 0; }
+  function assign(d) { dayLoad[d] = (dayLoad[d]||0) + 1; }
+
+  function findDay(taskType, idealOffset, maxDay, pinnedChar) {
+    const candidates = [];
+    for (let d = 0; d <= maxDay; d++) {
+      const dow = (todayDow + d) % 7;
+      const char = DAY_CHARACTER[dow];
+      const ok = pinnedChar ? char === pinnedChar : allowedOn(taskType, char);
+      if (ok) candidates.push(d);
+    }
+    if (!candidates.length) {
+      for (let d = 0; d <= 14; d++) {
+        const dow = (todayDow + d) % 7;
+        const char = DAY_CHARACTER[dow];
+        const ok = pinnedChar ? char === pinnedChar : allowedOn(taskType, char);
+        if (ok) return d;
+      }
+      return 0;
+    }
+    candidates.sort((a, b) => {
+      const dA = Math.abs(a - idealOffset), dB = Math.abs(b - idealOffset);
+      if (Math.abs(dA - dB) < 0.5) return load(a) - load(b);
+      return dA - dB;
+    });
+    return candidates[0];
+  }
+
+  for (const a of AREAS) {
+    for (const t of a.tasks) {
+      if (ONGOING_IDS_SET.has(t.id)) continue;
+
+      const taskType = TASK_TYPE[t.id] || 'light';
+      const pinnedChar = TASK_DAY_PIN[t.id] || null;
+      const done = completions[t.id] === periodKey(t.freq);
+
+      // Daily tasks always go today
+      if (t.freq === 'daily') {
+        schedule.set(t.id, {type:'today', label:'Do today'});
+        if (!done) assign(0);
+        continue;
+      }
+
+      // Already completed this period — mark done, no day assignment needed
+      if (done) {
+        schedule.set(t.id, {type:'done', label:'Done'});
+        continue;
+      }
+
+      const maxDay = Math.max(0, Math.floor(daysLeft(t.freq) - 0.05));
+      const needed  = timesRequired(t.freq);
+
+      if (needed === 1) {
+        // Single-rep task: spread across the period using remaining days
+        // Use task's index among all same-freq+type incomplete tasks for stagger
+        let groupTotal = 0, groupIdx = 0;
+        let counted = false;
+        for (const aa of AREAS) {
+          for (const tt of aa.tasks) {
+            if (ONGOING_IDS_SET.has(tt.id)) continue;
+            if (tt.freq !== t.freq) continue;
+            if ((TASK_TYPE[tt.id]||'light') !== taskType) continue;
+            if (completions[tt.id] === periodKey(tt.freq)) continue; // skip done
+            if (tt.id === t.id) { groupIdx = groupTotal; counted = true; }
+            groupTotal++;
+          }
+        }
+        if (!counted) groupIdx = 0;
+        const idealOffset = groupTotal > 1
+          ? Math.round((groupIdx / groupTotal) * maxDay)
+          : Math.round(maxDay / 2);
+        const day = findDay(taskType, idealOffset, maxDay, pinnedChar);
+        assign(day);
+        schedule.set(t.id, dayToSug(day));
+
+      } else {
+        // Multi-rep (Nx/week): figure out how many reps are left this period
+        // We don't track individual reps so treat it as: assign next rep to
+        // the earliest valid day, spacing remaining reps evenly
+        const daysRem = daysInPeriod(t.freq);
+        const interval = Math.max(1, daysRem / needed);
+        const firstIdeal = Math.round(interval * 0.3);
+        const day = findDay(taskType, firstIdeal, maxDay, pinnedChar);
+        assign(day);
+        schedule.set(t.id, dayToSug(day));
+      }
+    }
+  }
+  return schedule;
+}
+
+function dayToSug(offset) {
+  if (offset === 0) return {type:'today', label:'Do today'};
+  if (offset === 1) return {type:'tomorrow', label:'Do tomorrow'};
+  return {type:'soon', label:`Do in ${offset}d`};
+}
+
+function suggestBadgeHTML(taskId, schedule, freq) {
+  if (freq === 'daily') return `<span class="suggest-badge suggest-today">⚡ Do today</span>`;
+  if (!schedule.has(taskId)) return '';
+  const {type, label} = schedule.get(taskId);
+  const cls = {today:'suggest-today', tomorrow:'suggest-tomorrow', soon:'suggest-soon'}[type] || 'suggest-soon';
+  const icon = {today:'⚡', tomorrow:'→', soon:'◷'}[type] || '';
+  return `<span class="suggest-badge ${cls}">${icon} ${label}</span>`;
+}
+
+// ── Schedule cache — stable per day, persisted to Firestore ─────────────────
+// Stored in state.schedule[dateKey] as a plain object {taskId: {type,label}}
+// so every device gets the exact same schedule once it's computed for the day.
+const SCHEDULE_VERSION = 'v6';
+let _scheduleCache = null;
+let _scheduleDateKey = null;
+
+function mapToObj(map) {
+  const obj = {};
+  map.forEach((v, k) => { obj[k] = v; });
+  return obj;
+}
+function objToMap(obj) {
+  const map = new Map();
+  Object.entries(obj || {}).forEach(([k, v]) => map.set(k, v));
+  return map;
+}
+
+function getSchedule(state) {
+  const cacheKey = todayStr() + SCHEDULE_VERSION;
+
+  // 1. Already in memory and fresh
+  if (_scheduleDateKey === cacheKey && _scheduleCache !== null) {
+    return _scheduleCache;
+  }
+
+  // 2. Persisted in Firestore state for today
+  const stored = (state.schedule || {})[cacheKey];
+  if (stored && Object.keys(stored).length > 0) {
+    _scheduleCache = objToMap(stored);
+    _scheduleDateKey = cacheKey;
+    return _scheduleCache;
+  }
+
+  // 3. Not found — compute fresh, save to state so all devices get same result
+  const freshMap = buildSchedule(state);
+  _scheduleCache = freshMap;
+  _scheduleDateKey = cacheKey;
+
+  // Persist: prune old schedule keys (keep only today) to avoid bloat
+  const newScheduleStore = {};
+  newScheduleStore[cacheKey] = mapToObj(freshMap);
+  // saveState merges, so we write the whole schedule sub-object
+  const updatedState = loadState();
+  updatedState.schedule = newScheduleStore;
+  saveState(updatedState);
+
+  return _scheduleCache;
+}
+
+// ── Weekly Summary ────────────────────────────────────────────────────────────
+let _weekSummaryOpen = false;
+
+function toggleWeeklySummary() {
+  _weekSummaryOpen = !_weekSummaryOpen;
+  document.getElementById('weeklySummaryBody').classList.toggle('open', _weekSummaryOpen);
+  document.getElementById('weeklyToggleArrow').classList.toggle('open', _weekSummaryOpen);
+  if (_weekSummaryOpen) renderWeeklySummary();
+}
+
+function renderWeeklySummary() {
+  const state = loadState();
+  const schedule = getSchedule(state);
+
+  // Partition all non-ongoing tasks into done-this-week and pending
+  const doneThisWeek = [];
+  const pending = [];
+
+  for (const a of AREAS) {
+    for (const t of a.tasks) {
+      if (ONGOING_IDS_SET.has(t.id)) continue;
+      const done = isComplete(state, t);
+      const sug = schedule.get(t.id);
+      const isToday = t.freq === 'daily' || (sug && sug.type === 'today');
+
+      if (done) {
+        doneThisWeek.push({task: t, area: a});
+      } else {
+        pending.push({task: t, area: a, isToday, sug});
+      }
+    }
+  }
+
+  // Area-level weekly progress
+  const areaStats = AREAS.map(a => {
+    const tasks = a.tasks.filter(t => !ONGOING_IDS_SET.has(t.id));
+    const done = tasks.filter(t => isComplete(state, t)).length;
+    return {a, done, total: tasks.length};
+  });
+
+  const totalDone = doneThisWeek.length;
+  const totalTasks = doneThisWeek.length + pending.length;
+  const pct = totalTasks ? Math.round(totalDone / totalTasks * 100) : 0;
+
+  document.getElementById('weekSummaryBadge').textContent = `${totalDone}/${totalTasks}`;
+
+  let html = '';
+
+  // Area progress bars
+  html += `<div class="week-section-title">This Week by Area</div>`;
+  for (const {a, done, total} of areaStats) {
+    const pctArea = total ? Math.round(done/total*100) : 0;
+    const barColor = pctArea === 100 ? '#22c55e' : pctArea >= 50 ? '#fbbf24' : '#3b82f6';
+    html += `<div class="week-stat-row">
+      <div class="week-stat-area">${a.label}</div>
+      <div class="week-stat-label" style="font-size:12px;color:var(--muted)">${a.name}</div>
+      <div class="week-stat-bar-track"><div class="week-stat-bar-fill" style="width:${pctArea}%;background:${barColor}"></div></div>
+      <div class="week-stat-count" style="color:${pctArea===100?'#22c55e':'var(--muted)'}">${done}/${total}</div>
+    </div>`;
+  }
+
+  // ── Session order for "Still To Do Today" and "Upcoming"
+  // Based on elite academy session structure:
+  // 1. Activation / Ball Mastery (touch, weak foot, sole rolls — body wakes up with the ball)
+  // 2. Passing & Receiving (technical — pairs/wall work while fresh)
+  // 3. Scanning & Vision (layered onto passing, still technical block)
+  // 4. Fitness & Conditioning (high-load physical work after full technical warm-up)
+  // 5. Tactical IQ (film, positioning study — mental work, no physical demand)
+  // 6. Mentality & Discipline (goal-setting, journaling — post-session reflection)
+  // 7. Recovery & Nutrition (end of day habits, stretching, monitoring)
+  // Within each block: daily tasks first, then higher-frequency, then weekly/monthly
+  // Per-task session order — elite academy CM structure (research-based):
+  // Mindset → Mobility → Sole rolls → Inside touches → Weak foot → Cone dribbling →
+  // First touch → Scanning habits → Passing (one-touch → wall → receiving → long) →
+  // Fitness (core → strength → intervals → sprints → endurance) →
+  // Volume count (1,500 touches = cumulative total confirmed at end) →
+  // Tactical film → Mentality/journaling → Assessments → Recovery
+  const TASK_SESSION_ORDER = {
+    a7t1:  1,  // Wake up consistent — sets the day
+    a7t3:  2,  // No phone during workouts — mindset before session
+    a7t4:  3,  // Set 1 measurable goal — intention before you start
+    a8t4:  4,  // Stretch — pre-session mobility
+    a4t7:  5,  // Mobility session — full body prep
+    a1t4:  6,  // Sole rolls + pullbacks — first on-ball activation, very low load
+    a1t3:  7,  // Inside-inside touches each foot — builds rhythm
+    a1t2:  8,  // Weak foot only work — isolated while fresh
+    a1t5:  9,  // Cone dribble circuit — speed of foot, dribbling
+    a1t6: 10,  // First-touch directional drill — ball out of feet with direction
+    a3t1: 11,  // Shoulder check before every receive — scanning habit integrated
+    a3t3: 12,  // Call out color/number before touching — scanning under load
+    a3t4: 13,  // Small-space decision drills — scanning + touch combined
+    a2t2: 14,  // 50 one-touch passes each foot — quick short passing
+    a2t1: 15,  // 200 wall passes each foot — volume passing both feet
+    a2t3: 16,  // Receive across body — directional receiving
+    a2t4: 17,  // Half-turn receiving drill — CM-specific movement pattern
+    a2t5: 18,  // Long passing — distance range after short is grooved
+    a2t6: 19,  // 10-min passing session <5 mistakes — quality check
+    a2t7: 20,  // Scanning before every touch — habit embedded in passing
+    a4t4: 21,  // Core circuit — starts fitness block with stabilisation
+    a4t5: 22,  // Lower-body strength
+    a4t1: 23,  // Interval runs — aerobic engine
+    a4t2: 24,  // Sprint work 10x20y — speed/power
+    a4t3: 25,  // Hill sprints / resistance runs — max intensity
+    a4t6: 26,  // Endurance session 30-45 min — long aerobic last in fitness block
+    a1t7: 27,  // Juggle 500 touches — cool-down skill work, low intensity
+    a1t1: 28,  // 1,500 touches minimum — CUMULATIVE total, confirmed at session end
+    a3t2: 29,  // Watch 15 min elite midfielders — daily film habit
+    a6t5: 30,  // Opening body shape before receiving — apply what you watched
+    a6t1: 31,  // Watch one full match — weekly film
+    a6t2: 32,  // Study CM positioning 20 min
+    a6t3: 33,  // Pressing triggers — 3 scenarios
+    a6t4: 34,  // Build-out patterns
+    a3t5: 35,  // Analyze one pro midfielder's movement
+    a3t6: 36,  // Identify 3 moments you could scan faster
+    a7t2: 37,  // Complete training even when tired — post-session commitment check
+    a7t6: 38,  // Train at game speed — self-assessment
+    a7t5: 39,  // Journal progress and weaknesses
+    a6t6: 40,  // Write 3 tactical mistakes + corrections
+    a7t7: 41,  // Ask someone to critique your game
+    a7t8: 42,  // Review whether habits match MLS NEXT standards
+    a2t8: 43,  // Test pass accuracy 85%+ — monthly assessment
+    a4t8: 44,  // Retest mile + sprint speed
+    a1t8: 45,  // Record touch session + review
+    a3t7: 46,  // Review clips — positioning only
+    a3t8: 47,  // Improve speed of play in tight spaces
+    a6t7: 48,  // Review clips without watching ball
+    a6t8: 49,  // Improve communication habits
+    a8t6: 50,  // Ice/stretch sore areas — end of day recovery
+    a8t5: 51,  // One full recovery day
+    a8t8: 52,  // Monitor energy and soreness levels
+  };
+  function sessionSort(arr) {
+    return [...arr].sort((a, b) => {
+      const oA = TASK_SESSION_ORDER[a.task.id] ?? 98;
+      const oB = TASK_SESSION_ORDER[b.task.id] ?? 98;
+      return oA - oB;
+    });
+  }
+
+
+  // Still pending today — clickable, scrolls to task, session-ordered
+  const todayPending = sessionSort(pending.filter(x => x.isToday));
+  if (todayPending.length) {
+    html += `<div class="week-section-title">Still To Do Today (${todayPending.length})</div>`;
+    for (const {task, area} of todayPending) {
+      html += `<div class="week-stat-row week-stat-row-link" onclick="scrollToTask('${task.id}')" style="cursor:pointer;">
+        <div class="week-stat-area" style="color:${area.color}">${area.label}</div>
+        <div class="week-stat-label" style="text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(255,255,255,0.2)">${task.text}</div>
+        <div class="week-stat-count" style="color:#ef4444;font-size:10px">↓</div>
+      </div>`;
+    }
+  }
+
+  // Upcoming this week — sorted by day offset first, then session order within same day
+  const upcoming = pending.filter(x => !x.isToday && x.sug && x.sug.type !== 'today');
+  function sugOffset(sug) {
+    if (!sug) return 999;
+    if (sug.type === 'tomorrow') return 1;
+    const m = sug.label.match(/Do in (\d+)d/);
+    return m ? parseInt(m[1]) : 999;
+  }
+  upcoming.sort((a, b) => {
+    const dayA = sugOffset(a.sug), dayB = sugOffset(b.sug);
+    if (dayA !== dayB) return dayA - dayB;
+    // Same day — use per-task session order
+    const oA = TASK_SESSION_ORDER[a.task.id] ?? 98;
+    const oB = TASK_SESSION_ORDER[b.task.id] ?? 98;
+    return oA - oB;
+  });
+  if (upcoming.length) {
+    html += `<div class="week-section-title">Upcoming This Week (${upcoming.length})</div>`;
+    for (const {task, area, sug} of upcoming) {
+      const sugText = sug ? sug.label : '';
+      html += `<div class="week-stat-row">
+        <div class="week-stat-area" style="color:${area.color}">${area.label}</div>
+        <div class="week-stat-label">${task.text}</div>
+        <div class="week-stat-count" style="color:var(--muted);font-size:10px">${sugText}</div>
+      </div>`;
+    }
+  }
+
+  // Completed
+  if (doneThisWeek.length) {
+    html += `<div class="week-section-title">Completed (${doneThisWeek.length})</div>`;
+    for (const {task, area} of doneThisWeek) {
+      html += `<div class="week-stat-row">
+        <div class="week-stat-area" style="color:${area.color}">${area.label}</div>
+        <div class="week-stat-label" style="color:var(--muted);text-decoration:line-through">${task.text}</div>
+        <div class="week-stat-count" style="color:#22c55e;font-size:11px">✓</div>
+      </div>`;
+    }
+  } else {
+    html += `<div class="week-empty">Nothing completed yet this week — let's get started.</div>`;
+  }
+
+  document.getElementById('weeklySummaryBody').innerHTML = html;
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function freqLabel(freq, taskId) {
+  if (ONGOING_IDS_SET.has(taskId)) return 'Ongoing';
+  return {daily:'Daily',weekly:'Weekly',monthly:'Monthly',biweekly:'Biweekly',
+    '5xweek':'5×/week','4xweek':'4×/week','3xweek':'3×/week','2xweek':'2×/week'}[freq] || freq;
+}
+function freqClass(freq, taskId) {
+  if (ONGOING_IDS_SET.has(taskId)) return 'freq-ongoing';
+  if (freq==='daily') return 'freq-daily';
+  if (freq==='weekly') return 'freq-weekly';
+  if (freq==='monthly') return 'freq-monthly';
+  if (freq==='biweekly') return 'freq-biweekly';
+  return 'freq-xweek';
+}
+
+// ── Confetti ──────────────────────────────────────────────────────────────────
+// ── Scroll to task helper ──────────────────────────────────────────────────────────────────────────────────
+function scrollToTask(taskId) {
+  _weekSummaryOpen = false;
+  document.getElementById('weeklySummaryBody').classList.remove('open');
+  document.getElementById('weeklyToggleArrow').classList.remove('open');
+  requestAnimationFrame(() => {
+    const el = document.getElementById('task-' + taskId);
+    if (!el) return;
+    el.scrollIntoView({behavior: 'smooth', block: 'center'});
+    el.style.transition = 'background 0.15s';
+    el.style.background = 'rgba(34,197,94,0.22)';
+    setTimeout(() => { el.style.background = ''; }, 900);
+  });
+}
+
+function fireConfetti() {
+  const colors = ['#22c55e','#4ade80','#86efac','#facc15','#3b82f6','#a855f7'];
+  const canvas = document.getElementById('confetti-canvas');
+  const ctx = canvas.getContext('2d');
+  canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+  canvas.style.display = 'block';
+  const pieces = Array.from({length:120}, () => ({
+    x: Math.random()*canvas.width, y: -10-Math.random()*40,
+    r: 4+Math.random()*5, color: colors[Math.floor(Math.random()*colors.length)],
+    vx: (Math.random()-0.5)*4, vy: 2+Math.random()*4,
+    rot: Math.random()*360, vrot: (Math.random()-0.5)*8, alpha: 1,
+  }));
+  let frame = 0;
+  function draw() {
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    let alive = false;
+    for (const p of pieces) {
+      p.x+=p.vx; p.y+=p.vy; p.vy+=0.08; p.rot+=p.vrot;
+      if (p.y > canvas.height*0.7) p.alpha -= 0.025;
+      if (p.alpha <= 0) continue;
+      alive = true;
+      ctx.save(); ctx.globalAlpha=p.alpha;
+      ctx.translate(p.x,p.y); ctx.rotate(p.rot*Math.PI/180);
+      ctx.fillStyle=p.color; ctx.fillRect(-p.r,-p.r/2,p.r*2,p.r);
+      ctx.restore();
+    }
+    if (alive && frame < 200) { frame++; requestAnimationFrame(draw); }
+    else { canvas.style.display='none'; ctx.clearRect(0,0,canvas.width,canvas.height); }
+  }
+  draw();
+}
+
+// ── Render ────────────────────────────────────────────────────────────────────
+let _wasComplete = false;
+
+function render() {
+  const state = loadState();
+  const app = document.getElementById('app');
+  const schedule = getSchedule(state);
+
+  // Date
+  const now = new Date();
+  document.getElementById('dateDisplay').textContent =
+    now.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}).toUpperCase();
+
+  // Streak
+  const streak = calcStreak(state);
+  const sb = document.getElementById('streakBadge');
+  document.getElementById('streakCount').textContent = streak;
+  sb.className = 'streak-badge' + (streak === 0 ? ' zero' : streak >= 7 ? ' hot' : '');
+
+  // Progress — today's tasks only
+  let todayTotal = 0, todayDone = 0;
+  for (const a of AREAS) {
+    for (const t of a.tasks) {
+      if (ONGOING_IDS_SET.has(t.id)) continue;
+      const completed = isComplete(state, t);
+      const sug = schedule.get(t.id);
+      const isToday = t.freq === 'daily' || (sug && sug.type === 'today');
+      if (!isToday) continue;
+      todayTotal++;
+      if (completed) todayDone++;
+    }
+  }
+  const pct = todayTotal ? Math.round(todayDone/todayTotal*100) : 0;
+  document.getElementById('progressFill').style.width = pct + '%';
+  document.getElementById('progressLabel').textContent = pct + '%';
+
+  if (pct === 100 && !_wasComplete) fireConfetti();
+  _wasComplete = pct === 100;
+
+  // If weekly summary is open, refresh it
+  if (_weekSummaryOpen) renderWeeklySummary();
+
+  // Tasks
+  let html = '';
+  for (const a of AREAS) {
+    const areaDone = a.tasks.filter(t => !ONGOING_IDS_SET.has(t.id) && isComplete(state, t)).length;
+    const areaTotal = a.tasks.filter(t => !ONGOING_IDS_SET.has(t.id)).length;
+    html += `<div class="area-section">
+      <div class="area-header">
+        <div class="area-color-bar" style="background:${a.color}"></div>
+        <div class="area-title" style="color:${a.color}">${a.label} — ${a.name}</div>
+        <div class="area-count ${areaDone===areaTotal?'done':''}">${areaDone}/${areaTotal}</div>
+      </div>`;
+
+    for (const t of a.tasks) {
+      const done = isComplete(state, t);
+      const ongoing = ONGOING_IDS_SET.has(t.id);
+      if (ongoing) {
+        html += `<div class="task-row ongoing-row">
+          <div class="ongoing-dot"></div>
+          <div class="task-body">
+            <div class="task-text">${t.text}</div>
+            <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:2px;align-items:center;">
+              ${deadlineTag(t.freq, false, t.id)}
+            </div>
+          </div>
+          <div class="freq-badge ${freqClass(t.freq,t.id)}">${freqLabel(t.freq,t.id)}</div>
+        </div>`;
+      } else {
+        html += `<div id="task-${t.id}" class="task-row ${done?'completed':''}" onclick="toggleTask('${t.id}')">
+          <div class="task-check">
+            <svg class="check-svg" viewBox="0 0 13 13" fill="none">
+              <path d="M2 6.5L5.5 10L11 3" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="task-body">
+            <div class="task-text">${t.text}</div>
+            <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:2px;align-items:center;">
+              ${deadlineTag(t.freq, done, t.id)}
+              ${done ? '' : suggestBadgeHTML(t.id, schedule, t.freq)}
+            </div>
+          </div>
+          <div class="freq-badge ${freqClass(t.freq,t.id)}">${freqLabel(t.freq,t.id)}</div>
+        </div>`;
+      }
+    }
+
+    if (a.id === 'a3') {
+      html += `<div class="study-list">
+        <div class="player-chip">Rodri</div>
+        <div class="player-chip">Martin Ødegaard</div>
+        <div class="player-chip">Pedri</div>
+        <div class="player-chip">Luka Modrić</div>
+      </div>`;
+    }
+    html += `</div>`;
+  }
+  app.innerHTML = html;
+}
+
+// ── Midnight auto-reset ───────────────────────────────────────────────────────
+let lastCheckedDate = todayStr();
+function midnightCheck() {
+  const today = todayStr();
+  if (today !== lastCheckedDate) {
+    lastCheckedDate = today;
+    // Force schedule rebuild for new day
+    _scheduleCache = null;
+    _scheduleDateKey = null;
+    render();
+    showToast();
+  }
+}
+function showToast() {
+  const t = document.getElementById('toast');
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 4000);
+}
+
+setInterval(midnightCheck, 30000);
+setInterval(render, 60000);
+
+</script>
+</body>
+</html>
